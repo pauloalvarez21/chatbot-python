@@ -1,0 +1,35 @@
+# ─── Entorno virtual ───────────────────────────────────────────────
+venv/
+.venv/
+env/
+
+# ─── Secretos ──────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ─── Python ────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ─── Imágenes generadas por la app ─────────────────────────────────
+static/images/*
+!static/images/.gitkeep
+
+# ─── Salidas del demo ──────────────────────────────────────────────
+duck.jpg
+cat.jpg
+
+# ─── Logs ──────────────────────────────────────────────────────────
+*.log
+
+# ─── Editores / sistema operativo ──────────────────────────────────
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
