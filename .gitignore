@@ -33,3 +33,6 @@ cat.jpg
 .idea/
 Thumbs.db
 .DS_Store
+
+# ─── Herramientas de navegador / pruebas ──────────────────────────
+.playwright-mcp/

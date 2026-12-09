@@ -1,29 +1,115 @@
 {% include 'layout.html' %}
 
 <div class="container mt-5">
-    <h3>
-        Add input to chat with personal chatbot
-    </h3>
-    <form action="/" method="POST">
-        <div>
-            <textarea class="form-control" placeholder="Add input here" name="user_input" rows="3"></textarea>
-            <button class="btn btn-primary mt-1" type="submit">Send</button>
-        </div>
-    </form>
+  <h3>Add input to chat with personal chatbot</h3>
 
-    <div>
-        <div class="card text-center mt-3">
-            <div class="card-header">
-                Chat History:
-            </div>
-            <div class="card-body">
-                {% for response in chat_responses %}
-                <div>
-                   - {{ response }}
-                </div>
-                {% endfor %}
-            </div>
+  <div>
+    <div class="card text-center mt-3">
+      <div class="card-header">Chat History:</div>
+      <div class="card-body chat-history" id="chatHistory">
+        <!-- auto populate here -->
+        {% for response in chat_responses %}
+        <div
+          class="{{ 'chat-message user-input' if loop.index0 is even else 'chat-message ai-response' }}"
+        >
+          {{ response }}
         </div>
+        {% endfor %}
+      </div>
     </div>
-
+  </div>
+  <div class="container" id="footer">
+    <div class="input-group mb-3">
+      <input class="form-control" placeholder="Add input here" id="userInput" />
+      <button class="btn btn-outline-primary" type="button" id="sendButton">
+        Send
+      </button>
+    </div>
+  </div>
 </div>
+
+<style>
+  .chat-message {
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
+
+<script>
+  var sendButton = document.getElementById("sendButton");
+  var userInput = document.getElementById("userInput");
+  var chatHistory = document.getElementById("chatHistory");
+
+  var ws = null;
+  var currentAiDiv = null; // burbuja donde se escribe la respuesta en curso
+
+  function newMessageDiv(className, text) {
+    var div = document.createElement("div");
+    div.className = className;
+    div.textContent = text;
+    chatHistory.appendChild(div);
+    chatHistory.scrollTop = chatHistory.scrollHeight;
+    return div;
+  }
+
+  function connect() {
+    var scheme = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(scheme + "://" + location.host + "/ws");
+
+    ws.onopen = function () {
+      console.log("WebSocket conectado");
+    };
+
+    ws.onmessage = function (event) {
+      var chunk = event.data;
+      if (chunk === "") return;
+
+      // El primer trozo abre una burbuja nueva; el resto se pega TAL CUAL.
+      // No hacer trim() ni añadir espacios: el modelo ya manda los suyos.
+      if (!currentAiDiv) {
+        currentAiDiv = newMessageDiv("chat-message ai-response", "");
+      }
+      currentAiDiv.textContent += chunk;
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    };
+
+    ws.onerror = function () {
+      newMessageDiv("chat-message", "⚠️ No se pudo conectar con el servidor.");
+    };
+
+    ws.onclose = function () {
+      currentAiDiv = null;
+    };
+  }
+
+  function sendMessage() {
+    var message = userInput.value.trim();
+    if (!message) return;
+
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      newMessageDiv(
+        "chat-message",
+        "⚠️ Todavía no hay conexión con el servidor. Espera un segundo y vuelve a intentarlo.",
+      );
+      return;
+    }
+
+    newMessageDiv("chat-message user-input", message);
+    currentAiDiv = null; // la siguiente respuesta empieza burbuja nueva
+    ws.send(message);
+    userInput.value = "";
+    userInput.focus();
+  }
+
+  sendButton.onclick = sendMessage;
+
+  userInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+
+  connect();
+</script>

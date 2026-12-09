@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -9,7 +10,19 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-prompt = os.environ["IMAGE_PROMPT"]
+
+def read_prompt() -> str:
+    """Toma el prompt de los argumentos o lo pide por teclado."""
+    if len(sys.argv) > 1:
+        return " ".join(sys.argv[1:]).strip()
+    return input("Describe la imagen que quieres generar: ").strip()
+
+
+prompt = read_prompt()
+if not prompt:
+    raise SystemExit("El prompt no puede estar vacío (uso: python demo.py \"un gato y un perro\").")
+
+print(f"Generando imagen para: {prompt!r}")
 output = Path(os.environ.get("IMAGE_OUTPUT", "duck.jpg"))
 width, height = os.environ.get("IMAGE_SIZE", "768x768").lower().split("x")
 

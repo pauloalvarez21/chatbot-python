@@ -4,12 +4,6 @@
     <h3>
         Add input to generate images from a personal chatbot
     </h3>
-    <form action="/image" method="POST">
-        <div>
-            <textarea class="form-control" placeholder="Add input here" name="user_input" rows="3">{{ prompt or '' }}</textarea>
-            <button class="btn btn-primary mt-1" type="submit">Send</button>
-        </div>
-    </form>
 
     {% if error %}
     <div class="alert alert-danger mt-3">{{ error }}</div>
@@ -25,5 +19,12 @@
         </div>
     </div>
     {% endif %}
+
+    <form class="container" id="footer" action="/image" method="POST">
+        <div class="input-group mb-3">
+            <input class="form-control" placeholder="Add input here" name="user_input">
+            <button class="btn btn-outline-primary" type="submit">Send</button>
+        </div>
+    </form>
 
 </div>
