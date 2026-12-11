@@ -19,6 +19,12 @@
     </div>
   </div>
   <div class="container" id="footer">
+    <div class="form-check form-switch mb-2">
+      <input class="form-check-input" type="checkbox" id="onlyDocuments" />
+      <label class="form-check-label small" for="onlyDocuments">
+        Responder solo con mis documentos
+      </label>
+    </div>
     <div class="input-group mb-3">
       <input class="form-control" placeholder="Add input here" id="userInput" />
       <button class="btn btn-outline-primary" type="button" id="sendButton">
@@ -34,15 +40,58 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+
+  .chat-sources {
+    align-self: flex-start;
+    max-width: 100%;
+    background-color: #fff8e1;
+    border: 1px solid #ffe0a3;
+    border-radius: 5px;
+    padding: 6px 8px;
+    margin-bottom: 8px;
+    font-size: 0.875rem;
+  }
+
+  .chat-sources-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .chat-sources .badge {
+    transition: background-color 0.3s ease;
+  }
+
+  .chat-sources .badge.source-flash {
+    background-color: #ffe08a !important;
+    border-color: #e0a800 !important;
+  }
+
+  .chat-message .citation {
+    font-size: 0.75em;
+    font-weight: 700;
+    color: #0d6efd;
+    text-decoration: none;
+    padding: 0 1px;
+  }
+
+  .chat-message .citation:hover {
+    text-decoration: underline;
+  }
 </style>
 
 <script>
   var sendButton = document.getElementById("sendButton");
   var userInput = document.getElementById("userInput");
+  var onlyDocuments = document.getElementById("onlyDocuments");
   var chatHistory = document.getElementById("chatHistory");
+
+  // Protocolo de control del WebSocket (deben coincidir con rag.py).
+  var SOURCES_PREFIX = "\u001e";
+  var ONLY_DOCS_PREFIX = "\u001f";
 
   var ws = null;
   var currentAiDiv = null; // burbuja donde se escribe la respuesta en curso
+  var currentSourcesBox = null; // tarjeta de fuentes de esa respuesta
 
   function newMessageDiv(className, text) {
     var div = document.createElement("div");
@@ -52,6 +101,98 @@
     chatHistory.scrollTop = chatHistory.scrollHeight;
     return div;
   }
+
+  function showSources(payload) {
+    var box = document.createElement("div");
+    box.className = "chat-sources";
+    box._sources = payload.sources || [];
+
+    var title = document.createElement("div");
+    title.className = "chat-sources-title";
+    title.textContent = "📚 Fuentes consultadas";
+    box.appendChild(title);
+
+    box._sources.forEach(function (source, index) {
+      var badge = document.createElement("span");
+      badge.className = "badge bg-light text-dark border me-1 mb-1";
+      badge.dataset.ref = String(index + 1); // coincide con la cita [N]
+      badge.textContent = source.file + " · trozo " + source.chunk;
+      box.appendChild(badge);
+    });
+
+    chatHistory.appendChild(box);
+    chatHistory.scrollTop = chatHistory.scrollHeight;
+    return box;
+  }
+
+  var CITATION_PATTERN = /\[(\d+)\]/g;
+
+  // Convierte las citas [1], [2]… en enlaces, sin usar innerHTML:
+  // el texto del modelo puede contener HTML y debe seguir siendo texto.
+  function linkifyCitations(bubble) {
+    var sources = bubble._sources || [];
+    var text = bubble.textContent;
+    if (text.indexOf("[") === -1) return;
+
+    var fragment = document.createDocumentFragment();
+    var lastIndex = 0;
+    var match;
+    CITATION_PATTERN.lastIndex = 0;
+
+    while ((match = CITATION_PATTERN.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        fragment.appendChild(
+          document.createTextNode(text.slice(lastIndex, match.index)),
+        );
+      }
+
+      var ref = parseInt(match[1], 10);
+      var source = sources[ref - 1];
+      if (!source) {
+        fragment.appendChild(document.createTextNode(match[0]));
+      } else {
+        var link = document.createElement("a");
+        link.href = "#";
+        link.className = "citation";
+        link.dataset.ref = String(ref);
+        link.textContent = match[0];
+        link.title =
+          "Fuente [" + ref + "]: " + source.file + " · trozo " + source.chunk;
+        fragment.appendChild(link);
+      }
+      lastIndex = CITATION_PATTERN.lastIndex;
+    }
+
+    if (lastIndex < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+
+    bubble.textContent = "";
+    bubble.appendChild(fragment);
+  }
+
+  function flashSource(bubble, ref) {
+    var box = bubble._sourcesBox;
+    if (!box) return;
+
+    var badge = box.querySelector('[data-ref="' + ref + '"]');
+    if (!badge) return;
+
+    badge.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    badge.classList.add("source-flash");
+    setTimeout(function () {
+      badge.classList.remove("source-flash");
+    }, 1400);
+  }
+
+  // Delegación: sirve para todas las respuestas, también las futuras.
+  chatHistory.addEventListener("click", function (event) {
+    var link = event.target.closest(".citation");
+    if (!link) return;
+    event.preventDefault();
+    var bubble = link.closest(".chat-message");
+    if (bubble) flashSource(bubble, link.dataset.ref);
+  });
 
   function connect() {
     var scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -64,6 +205,33 @@
     ws.onmessage = function (event) {
       var chunk = event.data;
       if (chunk === "") return;
+
+      // Mensajes de control: fuentes o fin de respuesta, no texto del modelo.
+      if (chunk.charAt(0) === SOURCES_PREFIX) {
+        try {
+          var payload = JSON.parse(chunk.slice(1));
+          if (payload.type === "sources") {
+            currentSourcesBox = showSources(payload);
+            currentAiDiv = null; // la respuesta empezará en una burbuja nueva
+            return;
+          }
+          if (payload.type === "done") {
+            if (currentAiDiv) {
+              if (currentSourcesBox) {
+                currentAiDiv._sourcesBox = currentSourcesBox;
+                currentAiDiv._sources = currentSourcesBox._sources;
+              }
+              linkifyCitations(currentAiDiv);
+            }
+            currentAiDiv = null;
+            currentSourcesBox = null;
+            return;
+          }
+        } catch (error) {
+          console.warn("Mensaje de control inválido", error);
+        }
+        return;
+      }
 
       // El primer trozo abre una burbuja nueva; el resto se pega TAL CUAL.
       // No hacer trim() ni añadir espacios: el modelo ya manda los suyos.
@@ -80,6 +248,7 @@
 
     ws.onclose = function () {
       currentAiDiv = null;
+      currentSourcesBox = null;
     };
   }
 
@@ -97,10 +266,17 @@
 
     newMessageDiv("chat-message user-input", message);
     currentAiDiv = null; // la siguiente respuesta empieza burbuja nueva
-    ws.send(message);
+    currentSourcesBox = null;
+    ws.send((onlyDocuments.checked ? ONLY_DOCS_PREFIX : "") + message);
     userInput.value = "";
     userInput.focus();
   }
+
+  // Recordar el modo "solo documentos" entre recargas.
+  onlyDocuments.checked = localStorage.getItem("ragOnlyDocuments") === "1";
+  onlyDocuments.addEventListener("change", function () {
+    localStorage.setItem("ragOnlyDocuments", onlyDocuments.checked ? "1" : "0");
+  });
 
   sendButton.onclick = sendMessage;
 

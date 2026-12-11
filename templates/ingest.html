@@ -1,0 +1,124 @@
+{% include 'layout.html' %}
+
+<div class="container mt-5">
+    <h3>Ingesta de documentos</h3>
+    <p class="text-muted">
+        Sube un documento y se guardará troceado en SQLite, listo para buscar.
+        Cada trozo se convierte además en un vector (FastEmbed + sqlite-vec) para
+        buscar por significado, no solo por palabras.
+        Formatos de texto: <code>.txt</code>, <code>.md</code>, <code>.csv</code>,
+        <code>.json</code>, <code>.py</code>, <code>.rst</code>, <code>.log</code>
+        (y <code>.pdf</code>/<code>.docx</code> si instalas <code>pypdf</code>/<code>python-docx</code>).
+    </p>
+
+    {% if ok %}
+    <div class="alert alert-success">{{ ok }}</div>
+    {% endif %}
+
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+
+    <div class="card mb-4">
+        <div class="card-header">Subir documento</div>
+        <div class="card-body">
+            <form action="/ingest/ui" method="POST" enctype="multipart/form-data">
+                <div class="input-group">
+                    <input class="form-control" type="file" name="file" required
+                           accept=".txt,.md,.markdown,.csv,.json,.py,.rst,.log,.pdf,.docx">
+                    <button class="btn btn-outline-primary" type="submit">Ingerir</button>
+                </div>
+                <small class="text-muted">
+                    Máximo {{ max_mb }} MB. Se trocea en bloques de {{ chunk_words }} palabras
+                    con {{ chunk_overlap }} de solapamiento.
+                </small>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header">Documentos indexados ({{ documents|length }})</div>
+        <div class="card-body p-0">
+            {% if documents %}
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Archivo</th>
+                        <th>Trozos</th>
+                        <th>Tamaño</th>
+                        <th>Fecha</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in documents %}
+                    <tr>
+                        <td>{{ d.id }}</td>
+                        <td>{{ d.filename }}</td>
+                        <td>{{ d.chunks }}</td>
+                        <td>{{ (d.size_bytes / 1024) | round(1) }} KB</td>
+                        <td>{{ d.created_at }}</td>
+                        <td>
+                            <form action="/ingest/{{ d.id }}/delete" method="POST"
+                                  onsubmit="return confirm('¿Seguro que quieres borrar este documento?');">
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Borrar</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mb-0 p-3">Todavía no hay documentos. Sube uno arriba.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header">Buscar en los documentos (palabras + significado)</div>
+        <div class="card-body">
+            <form action="/ingest" method="GET" class="mb-3">
+                <div class="input-group">
+                    <input class="form-control" name="q" value="{{ query }}"
+                           placeholder="Ej: python, coche, cómo trocear un texto...">
+                    <button class="btn btn-outline-primary" type="submit">Buscar</button>
+                </div>
+            </form>
+
+            {% if not vectors_enabled %}
+            <div class="alert alert-warning py-2 mb-3">
+                Búsqueda semántica desactivada: revisa <code>fastembed</code>,
+                <code>sqlite-vec</code> o <code>data/app.db</code>. Se busca solo por palabras.
+            </div>
+            {% endif %}
+
+            {% if query %}
+                {% if results %}
+                    {% if vectors_enabled and not semantic %}
+                    <p class="small text-muted">Solo resultados por palabras (la parte semántica falló).</p>
+                    {% endif %}
+                    {% for r in results %}
+                    <div class="border rounded p-2 mb-2">
+                        <div class="small text-muted mb-1">
+                            {{ r.filename }} &middot; trozo {{ r.chunk_index }}
+                            {% if 'keyword' in r.sources %}
+                            <span class="badge bg-secondary">palabras</span>
+                            {% endif %}
+                            {% if 'semantic' in r.sources %}
+                            <span class="badge bg-info text-dark">semántica</span>
+                            {% endif %}
+                            {% if r.distance is defined and r.distance is not none %}
+                            <span class="text-muted">distancia {{ "%.3f"|format(r.distance) }}</span>
+                            {% endif %}
+                        </div>
+                        <div style="white-space: pre-wrap; max-height: 9rem; overflow-y: auto;">{% if r.snippet %}{{ r.snippet | safe }}{% else %}{{ r.content }}{% endif %}</div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <p class="text-muted mb-0">Sin resultados para “{{ query }}”.</p>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>

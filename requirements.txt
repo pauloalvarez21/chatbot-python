@@ -1,5 +1,13 @@
-fastapi==0.165.1
-uvicorn==0.55.0
-openai==3.62.2
-python-dotenv==1.2.4
-Jinja2==3.1.6
+# Dependencias directas de la aplicación.
+# pip instala automáticamente las transitivas (starlette, pydantic, anyio,
+# httpx2, jiter, opentelemetry-api, truststore, etc.). No hace falta listarlas.
+
+fastapi==0.165.1          # framework web + soporte WebSocket
+uvicorn==0.55.0           # servidor ASGI
+websockets==17.4          # lo necesita uvicorn para servir /ws
+openai==3.62.2            # cliente del proveedor de chat (compatible OpenAI)
+python-dotenv==1.2.4      # carga de variables desde .env
+Jinja2==3.1.6             # renderizado de las plantillas de templates/
+python-multipart==0.0.34  # obligatorio para los Form() de / y /image
+fastembed==0.9.1          # embeddings locales (ONNX) para búsqueda semántica
+sqlite-vec==0.1.9         # extensión de SQLite para vectores y KNN

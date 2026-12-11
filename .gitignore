@@ -21,6 +21,10 @@ __pycache__/
 static/images/*
 !static/images/.gitkeep
 
+# ─── Datos de la ingesta de documentos ─────────────────────────────
+data/
+uploads/
+
 # ─── Salidas del demo ──────────────────────────────────────────────
 duck.jpg
 cat.jpg
